@@ -91,7 +91,7 @@ input.i:focus,select.i:focus,textarea.i:focus,.rte:focus{outline:2px solid var(-
 .mname small{display:block;color:var(--muted)}
 .brow{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px;background:#fafbfc}
 .brow-h{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--muted);font-weight:600;margin-bottom:8px}
-.bitem{display:grid;grid-template-columns:130px 1fr 1.4fr auto;gap:8px;margin-bottom:8px}
+.bitem{display:grid;grid-template-columns:130px 1fr 1.4fr 104px auto;gap:8px;margin-bottom:8px}
 .opts{display:grid;gap:2px}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
 .opt:last-child{border-bottom:0}
@@ -140,6 +140,7 @@ tr:last-child td{border-bottom:0}
 .modal .box p{margin:0 0 14px;line-height:1.45}
 .modal .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 .tip{background:var(--blue-l);color:var(--blue-d);border-radius:10px;padding:10px 12px;font-size:13.5px;margin-bottom:12px;line-height:1.45}
+.rte tg-emoji{background:#fff4d6;border-radius:4px;box-shadow:0 0 0 1px #f3d27a}
 .rte blockquote{border-left:3px solid var(--blue);margin:4px 0;padding:2px 10px;background:#f4f8fc}
 .rte tg-spoiler,.bubble tg-spoiler{background:#d9dee5;border-radius:3px}
 .rte pre{background:#f0f2f5;padding:6px 8px;border-radius:6px;margin:4px 0}
@@ -545,6 +546,7 @@ function domToTg(node){
     if(tag==="CODE") w=`<code>${w}</code>`;
     if(tag==="PRE") w=`<pre>${w}</pre>`;
     if(tag==="TG-SPOILER") w=`<tg-spoiler>${w}</tg-spoiler>`;
+    if(tag==="TG-EMOJI" && n.getAttribute("emoji-id")) w=`<tg-emoji emoji-id="${esc(n.getAttribute("emoji-id"))}">${w}</tg-emoji>`;
     if(tag==="BLOCKQUOTE") w=`<blockquote${n.hasAttribute("expandable")?" expandable":""}>${w}</blockquote>`;
     if(tag==="A"&&n.getAttribute("href")) w=`<a href="${esc(n.getAttribute("href"))}">${w}</a>`;
     out+=w;
@@ -665,6 +667,7 @@ function renderButtons(){
       <select class="i" onchange="ED.buttons[${r}][${c}].type=this.value;renderButtons()">${Object.entries(BTYPES).map(([k,v])=>`<option value="${k}" ${b.type===k?"selected":""}>${v}</option>`).join("")}</select>
       <input class="i" placeholder="Texto do botão" value="${esc(b.text)}" oninput="ED.buttons[${r}][${c}].text=this.value;renderPreview()">
       <input class="i" placeholder="${BPH[b.type]}" value="${esc(b.value)}" oninput="ED.buttons[${r}][${c}].value=this.value;renderPreview()" ${b.type==="popup"?'maxlength="200"':""}>
+      <select class="i" title="Cor do botão" onchange="ED.buttons[${r}][${c}].style=this.value;renderPreview()">${[["","Cor padrão"],["primary","🔵 Azul"],["success","🟢 Verde"],["danger","🔴 Vermelho"]].map(([k,v])=>`<option value="${k}" ${ (b.style||"")===k?"selected":""}>${v}</option>`).join("")}</select>
       <button class="btn sm danger" onclick="ED.buttons[${r}].splice(${c},1);if(!ED.buttons[${r}].length)ED.buttons.splice(${r},1);renderButtons()">✕</button>
     </div>`).join("")}</div>`).join("") || `<p class="hint" style="margin:0 0 10px">Nenhum botão.</p>`;
   renderPreview();
@@ -691,7 +694,8 @@ function renderPreview(){
   if(ms.length){ media=`<div class="pm ${ms.length===1?"one":""}">`+ms.slice(0,4).map(m=>{ if(m.thumb_id&&tgThumbs[m.thumb_id]) return `<div style="background-image:url('${tgThumbs[m.thumb_id]}')"></div>`; const u=m.local||mediaUrls[m.path]; return (m.type==="video"||m.type==="video_note")&&u?`<div><video src="${u}" muted></video></div>`:`<div style="${u?`background-image:url('${u}')`:""}">${u?"":"🖼"}</div>`;}).join("")+"</div>"; }
   const files=ED.media.filter(m=>["audio","voice","document","sticker"].includes(m.type)).map(m=>`<div class="tx">📎 ${esc(m.name)}</div>`).join("");
   const time=new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
-  const kb=ED.buttons.map(r=>r.filter(b=>b.text)).filter(r=>r.length).map(r=>`<div class="r">${r.map(b=>`<div>${esc(b.text)}${b.type==="url"?" ↗":""}</div>`).join("")}</div>`).join("");
+  const BC={primary:"rgba(42,139,216,.85)",success:"rgba(31,157,85,.85)",danger:"rgba(214,69,69,.85)"};
+  const kb=ED.buttons.map(r=>r.filter(b=>b.text)).filter(r=>r.length).map(r=>`<div class="r">${r.map(b=>`<div style="${BC[b.style]?`background:${BC[b.style]}`:""}">${b.icon?"✨ ":""}${esc(b.text)}${b.type==="url"?" ↗":""}</div>`).join("")}</div>`).join("");
   $("pv").innerHTML = (html||media||files) ? `<div class="bubble">${media}${files}${html?`<div class="tx">${html}</div>`:""}<div class="tm">${time}</div></div>${kb?`<div class="kb">${kb}</div>`:""}` : `<div style="color:#56708a;text-align:center;padding-top:90px;font-size:14px">A prévia aparece aqui</div>`;
 }
 
@@ -699,7 +703,7 @@ function renderPreview(){
 async function openEditor(id, draft){
   if(!S.channels.length) toast("Dica: adicione o bot como admin em um canal primeiro (aba Canais).");
   const p = id ? JSON.parse(JSON.stringify(S.posts.find(x=>x.id===id))) : {name: draft ? plain(draft.text).trim().split("\n")[0].slice(0,50) : "",channel_ids:[],text:"",media:[],buttons:[],disable_notification:false,link_preview:false,protect_content:false,pin:false,delete_previous:false,delete_after_minutes:null,start_time:"09:00",repeats:1,interval_minutes:60,weekdays:[0,1,2,3,4,5,6],month_days:[],start_date:null,end_date:null,active:true};
-  if(draft){ p.text=draft.text; p.media=draft.media; }
+  if(draft){ p.text=draft.text; p.media=draft.media; if(draft.buttons?.length) p.buttons=draft.buttons; }
   ED = p; ED.media=ED.media||[]; ED.buttons=ED.buttons||[];
   $("edTitle").textContent = id ? "Editar mensagem" : "Nova mensagem";
   $("fName").value=p.name||"";
