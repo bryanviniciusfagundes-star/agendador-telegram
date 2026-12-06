@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agendador Telegram · FAG Digital</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+:root{
+  --bg:#f4f6f9; --card:#fff; --ink:#17202b; --muted:#6b7684; --line:#e3e7ed;
+  --blue:#2a8bd8; --blue-d:#1f6fb0; --blue-l:#e8f3fc; --green:#1f9d55; --green-l:#e6f6ec;
+  --red:#d64545; --red-l:#fdeaea; --amber:#b7791f; --amber-l:#fdf4e3; --radius:12px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.hidden{display:none!important}
+header{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+.hwrap{max-width:1180px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:17px;display:flex;align-items:center;gap:8px}
+.brand .dot{width:28px;height:28px;border-radius:8px;background:var(--blue);display:grid;place-items:center;color:#fff;font-size:15px}
+nav{display:flex;gap:4px}
+nav button{border:0;background:none;padding:8px 14px;border-radius:8px;color:var(--muted);font-weight:600}
+nav button.on{background:var(--blue-l);color:var(--blue-d)}
+.spacer{flex:1}
+main{max-width:1180px;margin:0 auto;padding:22px 20px 80px}
+.btn{border:1px solid var(--line);background:#fff;padding:8px 14px;border-radius:9px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:#c9d1db}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.primary:hover{background:var(--blue-d)}
+.btn.danger{color:var(--red)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn:disabled{opacity:.55;cursor:default}
+.toolbar{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.toolbar h1{font-size:21px;margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+/* post list */
+.plist{display:grid;gap:12px}
+.pitem{padding:16px 18px;display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:start}
+.pitem.off{opacity:.62}
+.pname{font-weight:700;font-size:16px;margin-bottom:4px}
+.pmeta{color:var(--muted);font-size:13.5px;line-height:1.55}
+.pmeta b{color:var(--ink);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:var(--blue-l);color:var(--blue-d);border-radius:20px;padding:2px 10px;font-size:12.5px;font-weight:600}
+.chip.gray{background:#eef1f5;color:var(--muted)}
+.pactions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.snippet{margin-top:8px;color:#3c4652;font-size:13.5px;max-width:640px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* switch */
+.sw{position:relative;width:42px;height:24px;flex:none;margin-top:2px}
+.sw input{opacity:0;width:0;height:0}
+.sw span{position:absolute;inset:0;background:#cfd6de;border-radius:24px;transition:.15s;cursor:pointer}
+.sw span:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw input:checked+span{background:var(--green)}
+.sw input:checked+span:before{transform:translateX(18px)}
+/* editor */
+.editor{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+.sec{padding:18px 20px;margin-bottom:14px}
+.sec h3{margin:0 0 4px;font-size:15.5px}
+.sec .hint{color:var(--muted);font-size:13px;margin:0 0 12px}
+label.f{display:block;font-size:13px;font-weight:600;color:#3c4652;margin:0 0 5px}
+input.i,select.i,textarea.i{width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fff}
+input.i:focus,select.i:focus,textarea.i:focus,.rte:focus{outline:2px solid var(--blue-l);border-color:var(--blue)}
+.row{display:grid;gap:12px}
+.r2{grid-template-columns:1fr 1fr}.r3{grid-template-columns:1fr 1fr 1fr}
+.pick{display:flex;flex-wrap:wrap;gap:8px}
+.pick label{border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;background:#fff;font-size:14px}
+.pick label.on{border-color:var(--blue);background:var(--blue-l);color:var(--blue-d);font-weight:600}
+.pick input{display:none}
+.days label{min-width:52px;justify-content:center}
+.rtebar{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+.rtebar button{border:1px solid var(--line);background:#fff;border-radius:7px;min-width:34px;height:32px;padding:0 8px}
+.rtebar button:hover{background:var(--bg)}
+.rte{min-height:150px;border:1px solid var(--line);border-radius:9px;padding:11px 12px;background:#fff;white-space:pre-wrap;word-break:break-word;line-height:1.5}
+.rte:empty:before{content:attr(data-ph);color:#a3acb7}
+.rte code{background:#f0f2f5;padding:1px 4px;border-radius:4px}
+.counter{font-size:12px;color:var(--muted);text-align:right;margin-top:4px}
+.counter.bad{color:var(--red);font-weight:600}
+.drop{border:2px dashed #cdd5df;border-radius:10px;padding:18px;text-align:center;color:var(--muted);cursor:pointer;background:#fafbfc}
+.drop.over{border-color:var(--blue);background:var(--blue-l)}
+.mlist{display:grid;gap:8px;margin-top:10px}
+.mitem{display:grid;grid-template-columns:56px 1fr 150px auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:9px;padding:6px 8px}
+.thumb{width:56px;height:56px;border-radius:7px;background:#eef1f5 center/cover no-repeat;display:grid;place-items:center;font-size:22px;overflow:hidden}
+.thumb video{width:100%;height:100%;object-fit:cover}
+.mname{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mname small{display:block;color:var(--muted)}
+.brow{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px;background:#fafbfc}
+.brow-h{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--muted);font-weight:600;margin-bottom:8px}
+.bitem{display:grid;grid-template-columns:130px 1fr 1.4fr auto;gap:8px;margin-bottom:8px}
+.opts{display:grid;gap:2px}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.opt:last-child{border-bottom:0}
+.opt .t{font-weight:600;font-size:14px}.opt .d{font-size:12.5px;color:var(--muted)}
+.times{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.times span{background:var(--green-l);color:var(--green);border-radius:6px;padding:3px 8px;font-size:13px;font-weight:600}
+.warn{background:var(--amber-l);color:var(--amber);border-radius:9px;padding:9px 12px;font-size:13px;margin-top:10px}
+.side{position:sticky;top:78px}
+.phone{background:#c9dbe8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='1.4' fill='%23b4cad9'/%3E%3C/svg%3E");border-radius:14px;padding:16px 14px;min-height:260px}
+.bubble{background:#fff;border-radius:12px 12px 12px 4px;max-width:100%;overflow:hidden;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.bubble .pm{display:grid;gap:2px;grid-template-columns:repeat(2,1fr)}
+.bubble .pm.one{grid-template-columns:1fr}
+.bubble .pm div{aspect-ratio:4/3;background:#dfe6ed center/cover no-repeat;display:grid;place-items:center;font-size:30px;overflow:hidden}
+.bubble .pm video{width:100%;height:100%;object-fit:cover}
+.bubble .tx{padding:8px 11px 4px;white-space:pre-wrap;word-break:break-word;font-size:14.5px;line-height:1.4}
+.bubble .tx a{color:var(--blue)}
+.bubble .tm{text-align:right;font-size:11px;color:#9aa6b2;padding:0 10px 6px}
+.kb{display:grid;gap:4px;margin-top:4px}
+.kb .r{display:flex;gap:4px}
+.kb .r div{flex:1;background:rgba(40,70,100,.38);color:#fff;text-align:center;font-size:13.5px;font-weight:600;padding:9px 6px;border-radius:9px;backdrop-filter:blur(4px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.savebar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);z-index:20}
+.savebar .w{max-width:1180px;margin:0 auto;padding:12px 20px;display:flex;gap:10px;justify-content:flex-end;align-items:center}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12.5px;color:var(--muted);font-weight:600;background:#fafbfc}
+tr:last-child td{border-bottom:0}
+.tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700}
+.tag.ok{background:var(--green-l);color:var(--green)}.tag.err{background:var(--red-l);color:var(--red)}.tag.gray{background:#eef1f5;color:var(--muted)}
+.login{max-width:380px;margin:12vh auto;padding:28px}
+.login h2{margin:0 0 6px}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#17202b;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:50;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+.toast.err{background:var(--red)}
+.help{font-size:13.5px;line-height:1.6;color:#3c4652}
+.help ol{padding-left:20px;margin:8px 0}
+.modal{position:fixed;inset:0;background:rgba(15,23,32,.45);display:grid;place-items:center;z-index:60;padding:16px}
+.modal .box{background:#fff;border-radius:14px;padding:20px;width:min(420px,100%);box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.modal .box p{margin:0 0 14px;line-height:1.45}
+.modal .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.tip{background:var(--blue-l);color:var(--blue-d);border-radius:10px;padding:10px 12px;font-size:13.5px;margin-bottom:12px;line-height:1.45}
+.rte blockquote{border-left:3px solid var(--blue);margin:4px 0;padding:2px 10px;background:#f4f8fc}
+.rte tg-spoiler,.bubble tg-spoiler{background:#d9dee5;border-radius:3px}
+.rte pre{background:#f0f2f5;padding:6px 8px;border-radius:6px;margin:4px 0}
+body.tg header .hwrap{padding:8px 12px;gap:10px}
+body.tg .brand{display:none}
+body.tg #logout{display:none}
+body.tg main{padding:14px 12px 90px}
+body.tg .toolbar h1{font-size:18px}
+@media (max-width:600px){#saveInfo{display:none}.savebar .w{padding:10px 12px}.savebar .btn{flex:1;justify-content:center}nav button{padding:7px 10px}.toolbar .btn{padding:7px 10px}.sec{padding:14px}.pactions .btn{flex:1;justify-content:center}}
+@media (max-width:900px){
+  .editor{grid-template-columns:1fr}.side{position:static}
+  .pitem{grid-template-columns:auto 1fr}.pactions{grid-column:1/-1;justify-content:flex-start}
+  .bitem{grid-template-columns:1fr 1fr}.r3{grid-template-columns:1fr 1fr}
+  .mitem{grid-template-columns:56px 1fr auto}.mitem select{grid-column:2/4}
+}
+</style>
+</head>
+<body>
+
+<div id="loginView" class="card login hidden">
+  <h2>Agendador Telegram</h2>
+  <p class="hint" style="color:var(--muted);margin:0 0 18px">Digite a senha do painel.</p>
+  <input id="pw" class="i" type="password" placeholder="Senha" autocomplete="current-password">
+  <button id="loginBtn" class="btn primary" style="width:100%;justify-content:center;margin-top:12px">Entrar</button>
+</div>
+
+<div id="deniedView" class="card login hidden"><h2>🔒 Acesso não liberado</h2><p id="deniedMsg" style="color:var(--muted)"></p></div>
+
+<div id="app" class="hidden">
+  <header><div class="hwrap">
+    <div class="brand"><div class="dot">✈</div>Agendador Telegram</div>
+    <nav>
+      <button data-tab="posts" class="on">Mensagens</button>
+      <button data-tab="channels">Canais</button>
+      <button data-tab="history">Histórico</button>
+    </nav>
+    <div class="spacer"></div>
+    <button class="btn sm" id="logout">Sair</button>
+  </div></header>
+
+  <main>
+    <!-- POSTS -->
+    <section id="tab-posts">
+      <div class="toolbar">
+        <h1>Mensagens programadas</h1><div class="spacer"></div>
+        <button class="btn" onclick="reload()">↻ Atualizar</button>
+        <button class="btn primary" onclick="openEditor()">＋ Nova mensagem</button>
+      </div>
+      <div id="plist" class="plist"></div>
+    </section>
+
+    <!-- CHANNELS -->
+    <section id="tab-channels" class="hidden">
+      <div class="toolbar">
+        <h1>Canais</h1><div class="spacer"></div>
+        <button class="btn" onclick="refreshChannels()">↻ Atualizar nomes e permissões</button>
+      </div>
+      <div class="card sec help">
+        <b>Como adicionar um canal</b>
+        <ol>
+          <li>No canal, vá em <b>Administradores → Adicionar administrador</b> e adicione <b>@<span class="botname">botfagdigital_bot</span></b>.</li>
+          <li>Deixe ligadas as permissões <b>Publicar, Editar e Apagar mensagens</b>.</li>
+          <li>O canal aparece aqui sozinho. Se não aparecer, publique qualquer mensagem no canal ou cole o @ do canal abaixo.</li>
+        </ol>
+        <div style="display:flex;gap:8px;max-width:520px;margin-top:10px">
+          <input id="chRef" class="i" placeholder="@canal ou ID (-100...)">
+          <button class="btn" onclick="addChannel()">Adicionar</button>
+        </div>
+      </div>
+      <div class="card"><table><thead><tr><th>Canal</th><th>ID</th><th>Status do bot</th><th></th></tr></thead><tbody id="chBody"></tbody></table></div>
+    </section>
+
+    <!-- HISTORY -->
+    <section id="tab-history" class="hidden">
+      <div class="toolbar"><h1>Histórico de envios</h1><div class="spacer"></div><button class="btn" onclick="reload()">↻ Atualizar</button></div>
+      <div class="card"><table><thead><tr><th>Quando</th><th>Mensagem</th><th>Canal</th><th>Resultado</th></tr></thead><tbody id="hBody"></tbody></table></div>
+    </section>
+
+    <!-- EDITOR -->
+    <section id="tab-editor" class="hidden">
+      <div class="toolbar">
+        <button class="btn" onclick="closeEditor()">← Voltar</button>
+        <h1 id="edTitle">Nova mensagem</h1>
+      </div>
+      <div class="editor">
+        <div>
+          <div class="card sec">
+            <h3>1. Identificação</h3>
+            <p class="hint">Um nome só para você reconhecer na lista.</p>
+            <input id="fName" class="i" placeholder="Ex.: Chamada para a live das 19h">
+          </div>
+
+          <div class="card sec">
+            <h3>2. Canais</h3>
+            <p class="hint">Marque em quais canais esta mensagem será publicada.</p>
+            <div id="fChannels" class="pick"></div>
+          </div>
+
+          <div class="card sec">
+            <h3>3. Conteúdo</h3>
+            <p class="hint">Escreva o texto e, se quiser, adicione foto, vídeo, GIF, áudio ou arquivo.</p>
+            <div class="tip">💡 Mais fácil: mande ou encaminhe a mensagem pronta (com formatação e mídia) para o <b>@botfagdigital_bot</b> e toque em <b>📅 Agendar esta mensagem</b>. Ela abre aqui já preenchida.</div>
+            <div class="rtebar">
+              <button type="button" title="Negrito" onclick="fmt('bold')"><b>B</b></button>
+              <button type="button" title="Itálico" onclick="fmt('italic')"><i>I</i></button>
+              <button type="button" title="Sublinhado" onclick="fmt('underline')"><u>U</u></button>
+              <button type="button" title="Riscado" onclick="fmt('strikeThrough')"><s>S</s></button>
+              <button type="button" title="Monoespaçado (copiável)" onclick="fmtCode()">&lt;/&gt;</button>
+              <button type="button" title="Link" onclick="fmtLink()">🔗 Link</button>
+              <button type="button" title="Limpar formatação" onclick="fmt('removeFormat')">✕ Formatação</button>
+            </div>
+            <div id="fText" class="rte" contenteditable="true" data-ph="Digite a mensagem aqui… (emojis funcionam normalmente)"></div>
+            <div id="fCount" class="counter"></div>
+
+            <div style="margin-top:14px">
+              <div id="drop" class="drop">📎 Clique ou arraste arquivos aqui<br><small>Foto, vídeo, GIF, áudio, documento · até 50 MB cada · vários arquivos = álbum</small></div>
+              <input id="fFile" type="file" multiple class="hidden">
+              <div id="mlist" class="mlist"></div>
+            </div>
+          </div>
+
+          <div class="card sec">
+            <h3>4. Botões</h3>
+            <p class="hint">Botões aparecem logo abaixo da mensagem. Cada linha pode ter mais de um botão lado a lado.</p>
+            <div id="bRows"></div>
+            <button type="button" class="btn sm" onclick="addRow()">＋ Nova linha de botões</button>
+          </div>
+
+          <div class="card sec">
+            <h3>5. Agendamento</h3>
+            <p class="hint">Horário de Brasília. A mensagem sai no primeiro horário e repete no intervalo escolhido, todos os dias selecionados.</p>
+            <div class="row r3">
+              <div><label class="f">Primeiro envio do dia</label><input id="fStart" type="time" class="i" value="09:00"></div>
+              <div><label class="f">Vezes por dia</label><input id="fRepeats" type="number" min="1" max="288" class="i" value="1"></div>
+              <div><label class="f">Intervalo entre envios</label>
+                <div style="display:flex;gap:6px"><input id="fInt" type="number" min="1" class="i" value="1"><select id="fIntU" class="i" style="width:110px"><option value="60">horas</option><option value="1">minutos</option></select></div>
+              </div>
+            </div>
+            <div class="times" id="fTimes"></div>
+            <div style="margin-top:16px"><label class="f">Dias da semana</label>
+              <div id="fDays" class="pick days"></div>
+            </div>
+            <details style="margin-top:14px">
+              <summary style="cursor:pointer;font-weight:600;font-size:14px;color:var(--blue-d)">Opções avançadas de data</summary>
+              <div class="row r3" style="margin-top:12px">
+                <div><label class="f">Só nos dias do mês (opcional)</label><input id="fMonth" class="i" placeholder="Ex.: 1, 15, 30"></div>
+                <div><label class="f">Data de início (opcional)</label><input id="fSD" type="date" class="i"></div>
+                <div><label class="f">Data final (opcional)</label><input id="fED" type="date" class="i"></div>
+              </div>
+            </details>
+          </div>
+
+          <div class="card sec">
+            <h3>6. Opções</h3>
+            <div class="opts">
+              <div class="opt"><div><div class="t">Envio silencioso</div><div class="d">Os inscritos recebem sem som de notificação.</div></div><label class="sw"><input type="checkbox" id="oSilent"><span></span></label></div>
+              <div class="opt"><div><div class="t">Mostrar prévia do link</div><div class="d">Exibe a miniatura do primeiro link do texto (só em mensagens sem mídia).</div></div><label class="sw"><input type="checkbox" id="oPreview"><span></span></label></div>
+              <div class="opt"><div><div class="t">Conteúdo protegido</div><div class="d">Impede encaminhar e salvar a mensagem.</div></div><label class="sw"><input type="checkbox" id="oProtect"><span></span></label></div>
+              <div class="opt"><div><div class="t">Fixar no topo do canal</div><div class="d">Fixa a mensagem a cada envio.</div></div><label class="sw"><input type="checkbox" id="oPin"><span></span></label></div>
+              <div class="opt"><div><div class="t">Apagar o envio anterior</div><div class="d">Antes de publicar, apaga a última vez que esta mensagem foi enviada (deixa só a mais recente).</div></div><label class="sw"><input type="checkbox" id="oDelPrev"><span></span></label></div>
+              <div class="opt"><div><div class="t">Apagar automaticamente depois de</div><div class="d">Deixe em branco para não apagar. Máximo 48 horas (limite do Telegram).</div></div>
+                <div style="display:flex;gap:6px;width:200px"><input id="oDelAfter" type="number" min="1" class="i" placeholder="—"><select id="oDelU" class="i" style="width:100px"><option value="1">min</option><option value="60">horas</option></select></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="side">
+          <div class="card sec" style="padding:14px">
+            <h3 style="margin-bottom:10px">Prévia</h3>
+            <div class="phone"><div id="pv"></div></div>
+            <p class="hint" style="margin:10px 0 0">Prévia aproximada. Para ver exatamente, salve e use <b>Enviar agora</b> num canal de teste.</p>
+          </div>
+        </div>
+      </div>
+      <div class="savebar"><div class="w">
+        <span id="saveInfo" style="color:var(--muted);font-size:13px;margin-right:auto"></span>
+        <button class="btn" onclick="closeEditor()">Cancelar</button>
+        <button class="btn primary" id="saveBtn" onclick="savePost()">Salvar mensagem</button>
+      </div></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const SB_URL = "https://ycqifiqyujldmtonfmig.supabase.co";
+const SB_ANON = "sb_publishable_ZZdiX2TJVkMq93RTuZjKQQ_xvkr8_UI";
+const API = SB_URL + "/functions/v1/bot/api";
+const sbc = supabase.createClient(SB_URL, SB_ANON);
+const DAYS = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+const BTYPES = {url:"🔗 Link", popup:"💬 Popup", copy:"📋 Copiar", share:"↗ Compartilhar"};
+const BPH = {url:"https://… ou t.me/…", popup:"Texto que aparece no popup (até 200 caracteres)", copy:"Texto que será copiado", share:"Link ou texto a compartilhar"};
+
+let S = {channels:[], posts:[], sends:[]};
+let ED = null;            // post being edited
+let mediaUrls = {};       // path -> signed url
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function toast(msg, err){ const t=document.createElement("div"); t.className="toast"+(err?" err":""); t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), err?6000:2800); }
+
+const TG = window.Telegram?.WebApp;
+const IN_TG = !!(TG && TG.initData);
+const store = { get:k=>{try{return localStorage.getItem(k)}catch(_){return null}}, set:(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}}, del:k=>{try{localStorage.removeItem(k)}catch(_){}} };
+async function call(action, data={}){
+  const headers = {"content-type":"application/json"};
+  if (IN_TG) headers["x-tg-init-data"] = TG.initData; else headers["x-panel-password"] = store.get("tg_pw")||"";
+  const r = await fetch(API, {method:"POST", headers, body:JSON.stringify({action, ...data})});
+  const j = await r.json().catch(()=>({error:"Resposta inválida do servidor"}));
+  if (r.status===403 && j.denied){ showDenied(j.error); throw new Error(j.error); }
+  if (r.status===401){ if(IN_TG){ throw new Error(j.error||"Sessão inválida"); } showLogin(); throw new Error("Senha incorreta"); }
+  if (!r.ok || j.error) throw new Error(j.error || ("Erro "+r.status));
+  return j;
+}
+
+// ---------- auth ----------
+function showLogin(){ $("app").classList.add("hidden"); $("loginView").classList.remove("hidden"); $("pw").focus(); }
+function showDenied(msg){ $("app").classList.add("hidden"); $("loginView").classList.add("hidden"); $("deniedView").classList.remove("hidden"); $("deniedMsg").textContent = msg + " Mande este ID para quem administra o bot."; }
+// dialogs that also work inside Telegram (window.confirm/prompt are blocked there)
+function ask(msg){ return new Promise(res=>{ if(IN_TG && TG.showConfirm){ TG.showConfirm(msg, ok=>res(!!ok)); return; }
+  const m=document.createElement("div"); m.className="modal"; m.innerHTML=`<div class="box"><p></p><div class="acts"><button class="btn" data-v="0">Cancelar</button><button class="btn primary" data-v="1">Confirmar</button></div></div>`;
+  m.querySelector("p").textContent=msg; m.onclick=e=>{ const v=e.target.dataset?.v; if(v!==undefined){ m.remove(); res(v==="1"); } }; document.body.appendChild(m); }); }
+function askText(msg, ph){ return new Promise(res=>{ const m=document.createElement("div"); m.className="modal"; m.innerHTML=`<div class="box"><p></p><input class="i" placeholder="${ph||""}"><div class="acts"><button class="btn" data-v="0">Cancelar</button><button class="btn primary" data-v="1">OK</button></div></div>`;
+  m.querySelector("p").textContent=msg; const inp=m.querySelector("input"); m.onclick=e=>{ const v=e.target.dataset?.v; if(v!==undefined){ m.remove(); res(v==="1"?inp.value.trim():null); } }; document.body.appendChild(m); setTimeout(()=>inp.focus(),50); }); }
+async function doLogin(){
+  store.set("tg_pw", $("pw").value.trim());
+  try { await call("login"); start(); }
+  catch(e){ toast(e.message, true); }
+}
+$("loginBtn").onclick = doLogin;
+$("pw").onkeydown = e => { if(e.key==="Enter") doLogin(); };
+$("logout").onclick = () => { store.del("tg_pw"); showLogin(); };
+
+// ---------- tabs ----------
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(t){
+  ["posts","channels","history","editor"].forEach(x => $("tab-"+x).classList.toggle("hidden", x!==t));
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab===t));
+  window.scrollTo(0,0);
+}
+
+// ---------- data ----------
+async function reload(){
+  try { S = await call("list"); renderPosts(); renderChannels(); renderHistory(); }
+  catch(e){ toast(e.message, true); }
+}
+const chName = id => (S.channels.find(c => String(c.chat_id)===String(id))||{}).title || String(id);
+const fmtDT = iso => { if(!iso) return "—"; const d=new Date(iso); return d.toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}); };
+function plain(html){ const d=document.createElement("div"); d.innerHTML=html||""; return d.textContent; }
+
+function slotTimes(p){
+  const [h,m]=(p.start_time||"09:00").split(":").map(Number); const out=[];
+  for(let k=0;k<Math.max(1,p.repeats||1);k++){ const t=h*60+m+k*(p.interval_minutes||60); if(t>=1440) break; out.push(String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")); }
+  return out;
+}
+function schedSummary(p){
+  const t = slotTimes(p);
+  const iv = p.interval_minutes%60===0 ? (p.interval_minutes/60)+"h" : p.interval_minutes+" min";
+  let s = t.length===1 ? `Às <b>${t[0]}</b>` : `<b>${t.length}x por dia</b> das ${t[0]} às ${t[t.length-1]} (a cada ${iv})`;
+  const wd = p.weekdays||[];
+  if (wd.length===7||!wd.length) s += " · todos os dias";
+  else if ([1,2,3,4,5].every(d=>wd.includes(d)) && wd.length===5) s += " · seg a sex";
+  else s += " · " + wd.slice().sort().map(d=>DAYS[d]).join(", ");
+  if (p.month_days?.length) s += " · dias " + p.month_days.join(", ");
+  return s;
+}
+
+function renderPosts(){
+  const el = $("plist");
+  if (!S.posts.length){ el.innerHTML = `<div class="card empty">Nenhuma mensagem programada ainda.<br><br><button class="btn primary" onclick="openEditor()">＋ Criar a primeira</button></div>`; return; }
+  el.innerHTML = S.posts.map(p => {
+    const media = (p.media||[]).length ? (p.media.length>1?`🖼 Álbum (${p.media.length}) · `:({photo:"🖼 Foto",video:"🎬 Vídeo",animation:"🎞 GIF",audio:"🎵 Áudio",voice:"🎤 Voz",document:"📄 Arquivo",video_note:"⭕ Vídeo redondo",sticker:"🙂 Sticker"}[p.media[0].type]||"📎")+" · ") : "";
+    const lastErr = S.sends.find(s=>s.post_id===p.id);
+    return `<div class="card pitem ${p.active?"":"off"}">
+      <label class="sw" title="Ativar/pausar"><input type="checkbox" ${p.active?"checked":""} onchange="togglePost('${p.id}',this.checked)"><span></span></label>
+      <div>
+        <div class="pname">${esc(p.name)}</div>
+        <div class="pmeta">${schedSummary(p)}<br>Próximo envio: <b>${p.active ? fmtDT(p.next_run) : "pausada"}</b>
+        ${lastErr && !lastErr.ok ? ` · <span style="color:var(--red)">⚠ último envio com erro</span>`:""}</div>
+        <div class="snippet">${media}${esc(plain(p.text).slice(0,160))}</div>
+        <div class="chips">${(p.channel_ids||[]).map(id=>`<span class="chip">${esc(chName(id))}</span>`).join("") || '<span class="chip gray">nenhum canal</span>'}</div>
+      </div>
+      <div class="pactions">
+        <button class="btn sm" onclick="openEditor('${p.id}')">Editar</button>
+        <button class="btn sm" onclick="dupPost('${p.id}')">Duplicar</button>
+        <button class="btn sm" onclick="sendNow('${p.id}', this)">Enviar agora</button>
+        <button class="btn sm danger" onclick="delPost('${p.id}')">Excluir</button>
+      </div></div>`;
+  }).join("");
+}
+
+function renderChannels(){
+  const st = s => s==="administrator" ? '<span class="tag ok">Admin ✓</span>' : s==="creator" ? '<span class="tag ok">Dono</span>' : `<span class="tag err">${esc(s||"desconhecido")}</span>`;
+  $("chBody").innerHTML = S.channels.length ? S.channels.map(c=>`<tr><td><b>${esc(c.title)}</b>${c.username?`<br><small style="color:var(--muted)">@${esc(c.username)}</small>`:""}</td><td><small>${c.chat_id}</small></td><td>${st(c.bot_status)}</td><td style="text-align:right"><button class="btn sm danger" onclick="removeChannel('${c.chat_id}')">Remover</button></td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">Nenhum canal ainda. Siga os passos acima.</td></tr>`;
+}
+
+function renderHistory(){
+  const pn = id => (S.posts.find(p=>p.id===id)||{}).name || "(excluída)";
+  $("hBody").innerHTML = S.sends.length ? S.sends.map(s=>`<tr><td>${fmtDT(s.sent_at)}</td><td>${esc(pn(s.post_id))}</td><td>${esc(chName(s.chat_id))}</td>
+    <td>${s.ok ? `<span class="tag ok">Enviado</span>${s.deleted?' <span class="tag gray">apagado</span>':s.delete_at?` <span class="tag gray">apaga ${fmtDT(s.delete_at)}</span>`:""}` : `<span class="tag err">Erro</span><br><small style="color:var(--red)">${esc(s.error)}</small>`}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">Nenhum envio ainda.</td></tr>`;
+}
+
+// ---------- list actions ----------
+async function togglePost(id, on){ try{ await call("toggle_post",{id,active:on}); toast(on?"Mensagem ativada":"Mensagem pausada"); reload(); }catch(e){toast(e.message,true);} }
+async function delPost(id){ const p=S.posts.find(x=>x.id===id); if(!(await ask(`Excluir "${p.name}"? Isso não apaga o que já foi publicado.`))) return; try{ await call("delete_post",{id}); toast("Excluída"); reload(); }catch(e){toast(e.message,true);} }
+async function sendNow(id, btn){
+  const p=S.posts.find(x=>x.id===id);
+  if(!p.channel_ids?.length) return toast("Esta mensagem não tem canal marcado.", true);
+  if(!(await ask(`Publicar "${p.name}" agora em: ${p.channel_ids.map(chName).join(", ")}?`))) return;
+  btn.disabled=true; btn.textContent="Enviando…";
+  try{ const r=await call("send_now",{id}); const bad=r.results.filter(x=>!x.ok);
+    bad.length ? toast("Erro em "+bad.map(b=>chName(b.chat_id)+": "+b.error).join(" | "), true) : toast("Enviado ✓"); reload(); }
+  catch(e){toast(e.message,true);} finally{ btn.disabled=false; btn.textContent="Enviar agora"; }
+}
+async function dupPost(id){
+  const p = JSON.parse(JSON.stringify(S.posts.find(x=>x.id===id)));
+  delete p.id; p.name = p.name+" (cópia)"; p.active=false;
+  try{ await call("save_post",{post:p}); toast("Duplicada (pausada)"); reload(); }catch(e){toast(e.message,true);}
+}
+
+// ---------- channels ----------
+async function addChannel(){ const ref=$("chRef").value.trim(); if(!ref) return; try{ const r=await call("add_channel",{ref}); toast("Canal adicionado: "+r.chat.title); $("chRef").value=""; reload(); }catch(e){toast(e.message.includes("chat not found")?"Canal não encontrado. Confira se o bot já é admin dele.":e.message,true);} }
+async function refreshChannels(){ try{ await call("refresh_channels"); toast("Canais atualizados"); reload(); }catch(e){toast(e.message,true);} }
+async function removeChannel(id){ if(!(await ask("Remover este canal da lista? (O bot continua admin no Telegram.)"))) return; try{ await call("remove_channel",{chat_id:id}); reload(); }catch(e){toast(e.message,true);} }
+
+// ---------- rich text <-> Telegram HTML ----------
+function domToTg(node){
+  let out="";
+  node.childNodes.forEach((n,i)=>{
+    if(n.nodeType===3){ out+=esc(n.nodeValue).replace(/"/g,'"').replace(/&quot;/g,'"'); return; }
+    if(n.nodeType!==1) return;
+    const tag=n.tagName; const inner=domToTg(n);
+    const st=(n.getAttribute("style")||"").toLowerCase();
+    if(tag==="BR"){ out+="\n"; return; }
+    if(tag==="DIV"||tag==="P"){ if(out && !out.endsWith("\n")) out+="\n"; out+=inner; return; }
+    let w=inner;
+    if(tag==="B"||tag==="STRONG"||/font-weight:\s*(bold|[6-9]00)/.test(st)) w=`<b>${w}</b>`;
+    if(tag==="I"||tag==="EM"||/font-style:\s*italic/.test(st)) w=`<i>${w}</i>`;
+    if(tag==="U"||/underline/.test(st)) w=`<u>${w}</u>`;
+    if(tag==="S"||tag==="STRIKE"||tag==="DEL"||/line-through/.test(st)) w=`<s>${w}</s>`;
+    if(tag==="CODE") w=`<code>${w}</code>`;
+    if(tag==="PRE") w=`<pre>${w}</pre>`;
+    if(tag==="TG-SPOILER") w=`<tg-spoiler>${w}</tg-spoiler>`;
+    if(tag==="BLOCKQUOTE") w=`<blockquote${n.hasAttribute("expandable")?" expandable":""}>${w}</blockquote>`;
+    if(tag==="A"&&n.getAttribute("href")) w=`<a href="${esc(n.getAttribute("href"))}">${w}</a>`;
+    out+=w;
+  });
+  return out;
+}
+function tgToHtml(s){ return (s||"").replace(/\n/g,"<br>"); }
+function fmt(cmd){ $("fText").focus(); document.execCommand(cmd,false,null); onText(); }
+async function fmtLink(){ const sel=window.getSelection(); if(!sel.rangeCount||sel.isCollapsed) return toast("Selecione o texto que vai virar link.",true); const r=sel.getRangeAt(0); let u=await askText("Endereço do link:","https://… ou t.me/…"); if(!u) return; if(!/^(https?|tg):\/\//i.test(u)) u="https://"+u; sel.removeAllRanges(); sel.addRange(r); document.execCommand("createLink",false,u); onText(); }
+function fmtCode(){ const sel=window.getSelection(); if(!sel.rangeCount||sel.isCollapsed) return toast("Selecione o texto primeiro.",true); const r=sel.getRangeAt(0); const c=document.createElement("code"); c.appendChild(r.extractContents()); r.insertNode(c); onText(); }
+$("fText").addEventListener("input", onText);
+$("fText").addEventListener("paste", e=>{ e.preventDefault(); const t=(e.clipboardData||window.clipboardData).getData("text/plain"); document.execCommand("insertText",false,t); });
+function textLen(){ return plain(tgToHtml(domToTg($("fText")))).length; }
+function onText(){ const n=textLen(); const lim=(ED?.media?.length)?1024:4096; const c=$("fCount"); c.textContent=`${n} / ${lim} caracteres`+(ED?.media?.length?" (legenda de mídia)":""); c.classList.toggle("bad",n>lim); renderPreview(); }
+
+// ---------- media ----------
+function guessType(f){ const t=f.type||""; if(t==="image/gif") return "animation"; if(t.startsWith("image/")) return "photo"; if(t.startsWith("video/")) return "video"; if(t==="audio/ogg") return "voice"; if(t.startsWith("audio/")) return "audio"; return "document"; }
+$("drop").onclick=()=>$("fFile").click();
+$("fFile").onchange=e=>{ upload([...e.target.files]); e.target.value=""; };
+["dragover","dragenter"].forEach(ev=>$("drop").addEventListener(ev,e=>{e.preventDefault();$("drop").classList.add("over");}));
+["dragleave","drop"].forEach(ev=>$("drop").addEventListener(ev,e=>{e.preventDefault();$("drop").classList.remove("over");}));
+$("drop").addEventListener("drop",e=>upload([...e.dataTransfer.files]));
+async function upload(files){
+  for(const f of files){
+    if(f.size>50*1024*1024){ toast(`${f.name}: maior que 50 MB`,true); continue; }
+    if(ED.media.length>=10){ toast("Máximo de 10 arquivos por álbum",true); break; }
+    const item={type:guessType(f), name:f.name, path:null, uploading:true, local:URL.createObjectURL(f)};
+    ED.media.push(item); renderMedia();
+    try{
+      const u=await call("upload_url",{name:f.name});
+      const {error}=await sbc.storage.from("media").uploadToSignedUrl(u.path,u.token,f,{contentType:f.type||"application/octet-stream"});
+      if(error) throw error;
+      item.path=u.path; delete item.uploading; mediaUrls[u.path]=item.local;
+    }catch(e){ ED.media.splice(ED.media.indexOf(item),1); toast("Falha no upload: "+e.message,true); }
+    renderMedia();
+  }
+}
+const tgThumbs = {};
+async function loadTgThumbs(){
+  const need = (ED?.media||[]).map(m=>m.thumb_id).filter(id=>id && !(id in tgThumbs));
+  for(const id of need){ tgThumbs[id]=null; try{ tgThumbs[id]=(await call("thumb",{file_id:id})).data; }catch(_){} }
+  if(need.length && ED){ renderMedia(); }
+}
+function mediaThumb(m){
+  if(m.thumb_id && tgThumbs[m.thumb_id]) return `<div class="thumb" style="background-image:url('${tgThumbs[m.thumb_id]}')"></div>`;
+  const url = m.local || mediaUrls[m.path];
+  if(url && (m.type==="photo"||m.type==="animation")) return `<div class="thumb" style="background-image:url('${url}')"></div>`;
+  if(url && (m.type==="video"||m.type==="video_note")) return `<div class="thumb"><video src="${url}" muted></video></div>`;
+  return `<div class="thumb">${{audio:"🎵",voice:"🎤",document:"📄",sticker:"🙂",video:"🎬",photo:"🖼",animation:"🎞",video_note:"⭕"}[m.type]||"📎"}</div>`;
+}
+function renderMedia(){
+  const opts = ED.media.length>1 ? {photo:"Foto",video:"Vídeo",audio:"Áudio",document:"Arquivo"} : {photo:"Foto",video:"Vídeo",animation:"GIF / animação",audio:"Áudio (música)",voice:"Mensagem de voz",document:"Arquivo",video_note:"Vídeo redondo",sticker:"Sticker"};
+  $("mlist").innerHTML = ED.media.map((m,i)=>`<div class="mitem">${mediaThumb(m)}
+    <div class="mname">${esc(m.name||"arquivo")}<small>${m.uploading?"Enviando…":"Pronto"}</small></div>
+    <select class="i" onchange="ED.media[${i}].type=this.value;if(ED.media[${i}].path)ED.media[${i}].file_id=null;renderMedia()">${Object.entries(opts).map(([k,v])=>`<option value="${k}" ${m.type===k?"selected":""}>${v}</option>`).join("")}</select>
+    <div style="display:flex;gap:4px">${i>0?`<button class="btn sm" title="Mover para cima" onclick="mvMedia(${i},-1)">↑</button>`:""}<button class="btn sm danger" onclick="ED.media.splice(${i},1);renderMedia()">✕</button></div></div>`).join("")
+    + (ED.media.length>1 && hasButtons() ? `<div class="warn">O Telegram não permite botões em álbum. Os botões vão numa mensagem logo abaixo do álbum.</div>`:"")
+    + (ED.media.length===1 && ["sticker","video_note"].includes(ED.media[0].type) && textLen() ? `<div class="warn">Sticker e vídeo redondo não aceitam legenda. O texto vai numa mensagem separada logo abaixo.</div>`:"");
+  onText();
+}
+function mvMedia(i,d){ const a=ED.media; [a[i],a[i+d]]=[a[i+d],a[i]]; renderMedia(); }
+
+// ---------- buttons ----------
+function hasButtons(){ return ED.buttons.some(r=>r.some(b=>b.text)); }
+function addRow(){ ED.buttons.push([{type:"url",text:"",value:""}]); renderButtons(); }
+function renderButtons(){
+  $("bRows").innerHTML = ED.buttons.map((row,r)=>`<div class="brow"><div class="brow-h"><span>Linha ${r+1}</span><span><button class="btn sm" onclick="ED.buttons[${r}].push({type:'url',text:'',value:''});renderButtons()" ${row.length>=4?"disabled":""}>＋ botão nesta linha</button> <button class="btn sm danger" onclick="ED.buttons.splice(${r},1);renderButtons()">Remover linha</button></span></div>
+    ${row.map((b,c)=>`<div class="bitem">
+      <select class="i" onchange="ED.buttons[${r}][${c}].type=this.value;renderButtons()">${Object.entries(BTYPES).map(([k,v])=>`<option value="${k}" ${b.type===k?"selected":""}>${v}</option>`).join("")}</select>
+      <input class="i" placeholder="Texto do botão" value="${esc(b.text)}" oninput="ED.buttons[${r}][${c}].text=this.value;renderPreview()">
+      <input class="i" placeholder="${BPH[b.type]}" value="${esc(b.value)}" oninput="ED.buttons[${r}][${c}].value=this.value;renderPreview()" ${b.type==="popup"?'maxlength="200"':""}>
+      <button class="btn sm danger" onclick="ED.buttons[${r}].splice(${c},1);if(!ED.buttons[${r}].length)ED.buttons.splice(${r},1);renderButtons()">✕</button>
+    </div>`).join("")}</div>`).join("") || `<p class="hint" style="margin:0 0 10px">Nenhum botão.</p>`;
+  renderPreview();
+}
+
+// ---------- schedule ----------
+function renderDays(sel){ $("fDays").innerHTML = [1,2,3,4,5,6,0].map(d=>`<label class="${sel.includes(d)?"on":""}"><input type="checkbox" value="${d}" ${sel.includes(d)?"checked":""}>${DAYS[d]}</label>`).join(""); }
+$("fDays").addEventListener("change",e=>{ e.target.closest("label").classList.toggle("on",e.target.checked); });
+function readSched(){ return {start_time:$("fStart").value||"09:00", repeats:Math.max(1,parseInt($("fRepeats").value)||1), interval_minutes:Math.max(1,(parseInt($("fInt").value)||1)*parseInt($("fIntU").value))}; }
+function renderTimes(){
+  const s=readSched(); const t=slotTimes(s); const wanted=s.repeats;
+  $("fTimes").innerHTML = `<small style="color:var(--muted);align-self:center;margin-right:4px">Horários:</small>`+t.map(x=>`<span>${x}</span>`).join("")
+    + (t.length<wanted?`<div class="warn" style="width:100%">Só cabem ${t.length} envios até 23:59 com esse intervalo (você pediu ${wanted}).</div>`:"");
+}
+["fStart","fRepeats","fInt","fIntU"].forEach(id=>$(id).addEventListener("input",renderTimes));
+$("fChannels").addEventListener("change",e=>{ e.target.closest("label").classList.toggle("on",e.target.checked); });
+
+// ---------- preview ----------
+function renderPreview(){
+  if(!ED) return;
+  const html = domToTg($("fText")).replace(/\n/g,"<br>");
+  let media="";
+  const ms=ED.media.filter(m=>!["audio","voice","document","sticker"].includes(m.type));
+  if(ms.length){ media=`<div class="pm ${ms.length===1?"one":""}">`+ms.slice(0,4).map(m=>{ if(m.thumb_id&&tgThumbs[m.thumb_id]) return `<div style="background-image:url('${tgThumbs[m.thumb_id]}')"></div>`; const u=m.local||mediaUrls[m.path]; return (m.type==="video"||m.type==="video_note")&&u?`<div><video src="${u}" muted></video></div>`:`<div style="${u?`background-image:url('${u}')`:""}">${u?"":"🖼"}</div>`;}).join("")+"</div>"; }
+  const files=ED.media.filter(m=>["audio","voice","document","sticker"].includes(m.type)).map(m=>`<div class="tx">📎 ${esc(m.name)}</div>`).join("");
+  const time=new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  const kb=ED.buttons.map(r=>r.filter(b=>b.text)).filter(r=>r.length).map(r=>`<div class="r">${r.map(b=>`<div>${esc(b.text)}${b.type==="url"?" ↗":""}</div>`).join("")}</div>`).join("");
+  $("pv").innerHTML = (html||media||files) ? `<div class="bubble">${media}${files}${html?`<div class="tx">${html}</div>`:""}<div class="tm">${time}</div></div>${kb?`<div class="kb">${kb}</div>`:""}` : `<div style="color:#56708a;text-align:center;padding-top:90px;font-size:14px">A prévia aparece aqui</div>`;
+}
+
+// ---------- editor ----------
+async function openEditor(id, draft){
+  if(!S.channels.length) toast("Dica: adicione o bot como admin em um canal primeiro (aba Canais).");
+  const p = id ? JSON.parse(JSON.stringify(S.posts.find(x=>x.id===id))) : {name: draft ? plain(draft.text).trim().split("\n")[0].slice(0,50) : "",channel_ids:[],text:"",media:[],buttons:[],disable_notification:false,link_preview:false,protect_content:false,pin:false,delete_previous:false,delete_after_minutes:null,start_time:"09:00",repeats:1,interval_minutes:60,weekdays:[0,1,2,3,4,5,6],month_days:[],start_date:null,end_date:null,active:true};
+  if(draft){ p.text=draft.text; p.media=draft.media; }
+  ED = p; ED.media=ED.media||[]; ED.buttons=ED.buttons||[];
+  $("edTitle").textContent = id ? "Editar mensagem" : "Nova mensagem";
+  $("fName").value=p.name||"";
+  $("fChannels").innerHTML = S.channels.length ? S.channels.map(c=>{const on=(p.channel_ids||[]).map(String).includes(String(c.chat_id)); return `<label class="${on?"on":""}"><input type="checkbox" value="${c.chat_id}" ${on?"checked":""}>${esc(c.title)}</label>`;}).join("") : `<span class="hint">Nenhum canal conectado ainda — veja a aba Canais.</span>`;
+  $("fText").innerHTML = tgToHtml(p.text);
+  $("fStart").value=p.start_time||"09:00"; $("fRepeats").value=p.repeats||1;
+  const iv=p.interval_minutes||60; if(iv%60===0){$("fInt").value=iv/60;$("fIntU").value="60";} else {$("fInt").value=iv;$("fIntU").value="1";}
+  renderDays(p.weekdays||[]);
+  $("fMonth").value=(p.month_days||[]).join(", "); $("fSD").value=p.start_date||""; $("fED").value=p.end_date||"";
+  $("oSilent").checked=!!p.disable_notification; $("oPreview").checked=!!p.link_preview; $("oProtect").checked=!!p.protect_content; $("oPin").checked=!!p.pin; $("oDelPrev").checked=!!p.delete_previous;
+  const da=p.delete_after_minutes; if(da&&da%60===0){$("oDelAfter").value=da/60;$("oDelU").value="60";} else {$("oDelAfter").value=da||"";$("oDelU").value="1";}
+  $("saveInfo").textContent = id ? "Ao salvar, os horários passam a valer a partir de agora." : "";
+  const paths=ED.media.map(m=>m.path).filter(x=>x&&!mediaUrls[x]);
+  if(paths.length){ try{ Object.assign(mediaUrls,(await call("media_urls",{paths})).urls); }catch(_){} }
+  renderMedia(); renderButtons(); renderTimes(); showTab("editor"); loadTgThumbs();
+  if(IN_TG){ TG.BackButton.show(); }
+}
+function closeEditor(){ ED=null; showTab("posts"); if(IN_TG) TG.BackButton.hide(); }
+
+async function savePost(){
+  if(ED.media.some(m=>m.uploading)) return toast("Espere o upload terminar.",true);
+  const p=ED;
+  p.name=$("fName").value.trim()||"Sem nome";
+  p.channel_ids=[...$("fChannels").querySelectorAll("input:checked")].map(i=>Number(i.value));
+  p.text=domToTg($("fText")).replace(/\n+$/,"");
+  Object.assign(p, readSched());
+  p.weekdays=[...$("fDays").querySelectorAll("input:checked")].map(i=>Number(i.value));
+  p.month_days=$("fMonth").value.split(/[,; ]+/).map(Number).filter(n=>n>=1&&n<=31);
+  p.start_date=$("fSD").value||null; p.end_date=$("fED").value||null;
+  p.disable_notification=$("oSilent").checked; p.link_preview=$("oPreview").checked; p.protect_content=$("oProtect").checked; p.pin=$("oPin").checked; p.delete_previous=$("oDelPrev").checked;
+  const da=parseInt($("oDelAfter").value); p.delete_after_minutes = da>0 ? da*parseInt($("oDelU").value) : null;
+  p.buttons=p.buttons.map(r=>r.filter(b=>b.text.trim())).filter(r=>r.length);
+  p.media=p.media.map(({local,uploading,...m})=>m);
+  // validation
+  if(!p.text && !p.media.length) return toast("Escreva um texto ou adicione uma mídia.",true);
+  if(!p.channel_ids.length) return toast("Marque pelo menos um canal.",true);
+  if(!p.weekdays.length) return toast("Marque pelo menos um dia da semana.",true);
+  const lim=p.media.length?1024:4096; if(textLen()>lim) return toast(`Texto passou do limite de ${lim} caracteres.`,true);
+  if(p.delete_after_minutes && p.delete_after_minutes>2880) return toast("Apagar depois: máximo 48 horas.",true);
+  for(const r of p.buttons) for(const b of r) if(b.type!=="popup" && !b.value.trim()) return toast(`Preencha o link/valor do botão "${b.text}".`,true);
+  const btn=$("saveBtn"); btn.disabled=true; btn.textContent="Salvando…";
+  try{ await call("save_post",{post:p}); toast("Mensagem salva ✓"); await reload(); closeEditor(); }
+  catch(e){ toast(e.message,true); } finally{ btn.disabled=false; btn.textContent="Salvar mensagem"; }
+}
+
+// ---------- boot ----------
+async function start(){
+  $("app").classList.remove("hidden"); $("loginView").classList.add("hidden");
+  await reload();
+  const draft = new URLSearchParams(location.search).get("draft") || (IN_TG && TG.initDataUnsafe?.start_param) || null;
+  if(draft){
+    try{ const d=await call("get_draft",{key:draft}); openEditor(null,d); }catch(e){ toast(e.message,true); }
+  }
+}
+if(IN_TG){
+  document.body.classList.add("tg"); TG.ready(); TG.expand();
+  try{ TG.setHeaderColor("#ffffff"); TG.setBackgroundColor("#f4f6f9"); }catch(_){}
+  TG.BackButton.onClick(()=>closeEditor());
+  call("login").then(start).catch(e=>{ if(!$("deniedView").classList.contains("hidden")) return; toast(e.message,true); });
+} else if(store.get("tg_pw")){ call("login").then(start).catch(()=>showLogin()); } else showLogin();
+setInterval(()=>{ if(ED===null && !$("app").classList.contains("hidden")) reload(); }, 60000);
+</script>
+</body>
+</html>
