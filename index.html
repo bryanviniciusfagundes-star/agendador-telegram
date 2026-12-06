@@ -126,6 +126,15 @@ tr:last-child td{border-bottom:0}
 .toast.err{background:var(--red)}
 .help{font-size:13.5px;line-height:1.6;color:#3c4652}
 .help ol{padding-left:20px;margin:8px 0}
+.emo{display:flex;flex-wrap:wrap;gap:6px}
+.emo button{border:1px solid var(--line);background:#fff;border-radius:9px;width:40px;height:40px;font-size:20px;opacity:.45}
+.emo button.on{opacity:1;border-color:var(--blue);background:var(--blue-l)}
+.hrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.hrow:last-child{border-bottom:0}
+.st{display:inline-block;font-size:12px;border-radius:6px;padding:2px 7px;margin:3px 4px 0 0;font-weight:600}
+.st.ok{background:var(--green-l);color:var(--green)}.st.no{background:var(--red-l);color:var(--red)}
+.rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.big{font-size:28px;font-weight:800;color:var(--blue-d)}
 .modal{position:fixed;inset:0;background:rgba(15,23,32,.45);display:grid;place-items:center;z-index:60;padding:16px}
 .modal .box{background:#fff;border-radius:14px;padding:20px;width:min(420px,100%);box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .modal .box p{margin:0 0 14px;line-height:1.45}
@@ -164,6 +173,7 @@ body.tg .toolbar h1{font-size:18px}
     <div class="brand"><div class="dot">✈</div>Agendador Telegram</div>
     <nav>
       <button data-tab="posts" class="on">Mensagens</button>
+      <button data-tab="reactions">Reações</button>
       <button data-tab="channels">Canais</button>
       <button data-tab="history">Histórico</button>
     </nav>
@@ -180,6 +190,30 @@ body.tg .toolbar h1{font-size:18px}
         <button class="btn primary" onclick="openEditor()">＋ Nova mensagem</button>
       </div>
       <div id="plist" class="plist"></div>
+    </section>
+
+    <!-- REACTIONS -->
+    <section id="tab-reactions" class="hidden">
+      <div class="toolbar"><h1>Reações automáticas</h1><div class="spacer"></div><button class="btn" onclick="checkHelpers(this)">↻ Verificar bots nos canais</button></div>
+      <div class="card sec help">
+        Toda mensagem nova no canal (sua, do agendador ou de outro bot) recebe reações com emojis sorteados. Cada bot deixa <b>1 reação</b>, então o máximo por mensagem é o número de bots que você tem.
+        <div style="display:flex;align-items:baseline;gap:8px;margin-top:10px"><span class="big" id="rMax">1</span><span>reações no máximo por mensagem hoje (bot principal + <span id="rHelpers">0</span> ajudantes)</span></div>
+      </div>
+      <div class="card sec">
+        <h3>Bots ajudantes</h3>
+        <p class="hint">Cada ajudante precisa ser <b>admin em todos os canais</b> que vão receber reações (pode ser sem nenhuma permissão marcada).</p>
+        <div id="hList"></div>
+        <div style="display:flex;gap:8px;margin-top:12px"><input id="hToken" class="i" placeholder="Cole aqui o token do bot ajudante"><button class="btn primary" onclick="addHelper(this)">Adicionar</button></div>
+        <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:var(--blue-d)">Como criar um bot ajudante (1 minuto cada)</summary>
+          <ol class="help">
+            <li>Abra o <b>@BotFather</b> e mande <code>/newbot</code>.</li>
+            <li>Nome: qualquer um (ex.: <i>Mari Fan 1</i>). Usuário: termina em <code>bot</code> (ex.: <i>marifan1_bot</i>).</li>
+            <li>Copie o <b>token</b> que ele manda e cole no campo acima.</li>
+            <li>No canal: <b>Administradores → Adicionar administrador</b> → procure o @ do ajudante → pode desmarcar todas as permissões → Salvar. Repita em cada canal.</li>
+            <li>Toque em <b>↻ Verificar bots nos canais</b> para conferir.</li>
+          </ol></details>
+      </div>
+      <div id="rChannels"></div>
     </section>
 
     <!-- CHANNELS -->
@@ -367,14 +401,14 @@ $("logout").onclick = () => { store.del("tg_pw"); showLogin(); };
 // ---------- tabs ----------
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 function showTab(t){
-  ["posts","channels","history","editor"].forEach(x => $("tab-"+x).classList.toggle("hidden", x!==t));
+  ["posts","reactions","channels","history","editor"].forEach(x => $("tab-"+x).classList.toggle("hidden", x!==t));
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab===t));
   window.scrollTo(0,0);
 }
 
 // ---------- data ----------
 async function reload(){
-  try { S = await call("list"); renderPosts(); renderChannels(); renderHistory(); }
+  try { S = await call("list"); renderPosts(); renderChannels(); renderHistory(); renderReactions(); }
   catch(e){ toast(e.message, true); }
 }
 const chName = id => (S.channels.find(c => String(c.chat_id)===String(id))||{}).title || String(id);
@@ -453,6 +487,41 @@ async function dupPost(id){
   try{ await call("save_post",{post:p}); toast("Duplicada (pausada)"); reload(); }catch(e){toast(e.message,true);}
 }
 
+// ---------- reactions ----------
+const EMOJIS=["🔥","❤","👍","😍","🎉","🤩","💯","⚡","🏆","👏","🥰","❤‍🔥","🙏","👌","😎","🤝","🍾","💘","😁","🤣","👀","🫡"];
+const RS={}; // per-channel unsaved edits
+function renderReactions(){
+  const H=S.helpers||[];
+  $("rMax").textContent=H.length+1; $("rHelpers").textContent=H.length;
+  $("hList").innerHTML = H.length ? H.map(h=>`<div class="hrow"><div><b>@${esc(h.username)}</b><br>${S.channels.map(c=>{const st=(c.helper_status||{})[h.id]; const ok=st==="administrator"; return `<span class="st ${ok?"ok":"no"}" title="${esc(st||"não verificado")}">${ok?"✓":"✗"} ${esc(c.title)}</span>`;}).join("")}</div><button class="btn sm danger" onclick="removeHelper('${h.id}')">Remover</button></div>`).join("")
+    : `<p class="hint" style="margin:0">Nenhum ajudante ainda. Só o bot principal reage (1 reação por mensagem).</p>`;
+  $("rChannels").innerHTML = S.channels.map(c=>{
+    const r = RS[c.chat_id] || {enabled:!!c.react_enabled,min:c.react_min||5,max:c.react_max||10,emojis:c.react_emojis||[],spread:c.react_spread??20};
+    RS[c.chat_id]=r;
+    return `<div class="card sec">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">${esc(c.title)}</h3>
+        <label class="sw"><input type="checkbox" ${r.enabled?"checked":""} onchange="RS['${c.chat_id}'].enabled=this.checked"><span></span></label></div>
+      <div class="rgrid">
+        <div><label class="f">Mínimo</label><input class="i" type="number" min="1" value="${r.min}" oninput="RS['${c.chat_id}'].min=+this.value"></div>
+        <div><label class="f">Máximo</label><input class="i" type="number" min="1" value="${r.max}" oninput="RS['${c.chat_id}'].max=+this.value"></div>
+        <div><label class="f">Espalhar em (seg)</label><input class="i" type="number" min="0" max="90" value="${r.spread}" oninput="RS['${c.chat_id}'].spread=+this.value"></div>
+      </div>
+      <label class="f">Emojis que podem ser sorteados</label>
+      <div class="emo">${EMOJIS.map(e=>`<button type="button" class="${r.emojis.includes(e)?"on":""}" onclick="toggleEmoji('${c.chat_id}','${e}',this)">${e}</button>`).join("")}</div>
+      <p class="hint" style="margin:10px 0 0">Último resultado: ${c.last_react_at?`<b>${esc(c.last_react_result||"")}</b> · ${fmtDT(c.last_react_at)}`:"nenhum ainda"}${r.max>(S.helpers||[]).length+1?` · <span style="color:var(--amber)">você tem só ${(S.helpers||[]).length+1} bots, então o máximo real é ${(S.helpers||[]).length+1}</span>`:""}</p>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn primary" onclick="saveReact('${c.chat_id}',this)">Salvar</button><button class="btn" onclick="testReact('${c.chat_id}',this)">Testar na última mensagem do canal</button></div>
+    </div>`;}).join("") || `<div class="card empty">Nenhum canal conectado ainda.</div>`;
+}
+function toggleEmoji(id,e,btn){ const r=RS[id]; const i=r.emojis.indexOf(e); if(i>=0) r.emojis.splice(i,1); else r.emojis.push(e); btn.classList.toggle("on",i<0); }
+async function saveReact(id,btn){ const r=RS[id]; if(r.enabled && !r.emojis.length) return toast("Escolha pelo menos um emoji.",true); if(r.min>r.max) return toast("O mínimo não pode ser maior que o máximo.",true);
+  btn.disabled=true; try{ await call("save_react",{chat_id:Number(id),react:r}); toast(r.enabled?"Reações ativadas ✓":"Salvo (reações desligadas)"); delete RS[id]; await reload(); }catch(e){toast(e.message,true);} finally{btn.disabled=false;} }
+async function testReact(id,btn){ btn.disabled=true; const t=btn.textContent; btn.textContent="Reagindo… (pode levar alguns segundos)";
+  try{ const r=await call("test_react",{chat_id:Number(id)}); toast("Teste: "+r.result); await reload(); }catch(e){toast(e.message,true);} finally{btn.disabled=false; btn.textContent=t;} }
+async function addHelper(btn){ const token=$("hToken").value.trim(); if(!token) return; btn.disabled=true;
+  try{ const r=await call("add_helper",{token}); $("hToken").value=""; toast("Ajudante @"+r.username+" adicionado. Agora coloque ele como admin nos canais."); await reload(); }catch(e){toast(e.message.includes("Unauthorized")?"Token não aceito pelo Telegram. Confira se copiou inteiro.":e.message,true);} finally{btn.disabled=false;} }
+async function removeHelper(id){ if(!(await ask("Remover este bot ajudante? (Ele continua existindo no BotFather e nos canais.)"))) return; try{ await call("remove_helper",{id:Number(id)}); await reload(); }catch(e){toast(e.message,true);} }
+async function checkHelpers(btn){ btn.disabled=true; try{ await call("check_helpers"); await reload(); toast("Verificado"); }catch(e){toast(e.message,true);} finally{btn.disabled=false;} }
+
 // ---------- channels ----------
 async function addChannel(){ const ref=$("chRef").value.trim(); if(!ref) return; try{ const r=await call("add_channel",{ref}); toast("Canal adicionado: "+r.chat.title); $("chRef").value=""; reload(); }catch(e){toast(e.message.includes("chat not found")?"Canal não encontrado. Confira se o bot já é admin dele.":e.message,true);} }
 async function refreshChannels(){ try{ await call("refresh_channels"); toast("Canais atualizados"); reload(); }catch(e){toast(e.message,true);} }
@@ -521,6 +590,28 @@ async function prepFile(f){
   try{ return {file:await toJpeg(f), type:"photo"}; }
   catch(_){ toast(`${f.name}: não consegui converter para JPG neste aparelho. Vai como arquivo. Prefira enviar a foto pelo chat do bot.`,true); return {file:f, type:"document"}; }
 }
+async function videoInfo(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const v=document.createElement("video"); v.muted=true; v.playsInline=true; v.preload="auto"; v.src=url;
+    await new Promise((ok,bad)=>{ v.onloadeddata=ok; v.onerror=bad; setTimeout(()=>bad(new Error("timeout")),20000); });
+    const info={width:v.videoWidth,height:v.videoHeight,duration:Math.round(v.duration||0)};
+    try{
+      v.currentTime=Math.min(1,(v.duration||2)/2);
+      await new Promise(ok=>{ v.onseeked=ok; setTimeout(ok,5000); });
+      const sc=Math.min(1,320/Math.max(info.width,info.height)); const c=document.createElement("canvas");
+      c.width=Math.max(1,Math.round(info.width*sc)); c.height=Math.max(1,Math.round(info.height*sc));
+      c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+      info.thumb=await new Promise(r=>c.toBlob(r,"image/jpeg",0.8));
+    }catch(_){}
+    return info;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function putFile(f){
+  const u=await call("upload_url",{name:f.name});
+  const {error}=await sbc.storage.from("media").uploadToSignedUrl(u.path,u.token,f,{contentType:f.type||"application/octet-stream"});
+  if(error) throw error; return u.path;
+}
 async function upload(files){
   for(let f of files){
     const prep=await prepFile(f); f=prep.file;
@@ -529,10 +620,13 @@ async function upload(files){
     const item={type:prep.type, name:f.name, path:null, uploading:true, local:URL.createObjectURL(f)};
     ED.media.push(item); renderMedia();
     try{
-      const u=await call("upload_url",{name:f.name});
-      const {error}=await sbc.storage.from("media").uploadToSignedUrl(u.path,u.token,f,{contentType:f.type||"application/octet-stream"});
-      if(error) throw error;
-      item.path=u.path; delete item.uploading; mediaUrls[u.path]=item.local;
+      if((f.type||"").startsWith("video/")){
+        try{ const vi=await videoInfo(f); item.width=vi.width; item.height=vi.height; item.duration=vi.duration;
+          if(vi.thumb){ item.thumb_path=await putFile(new File([vi.thumb],"thumb.jpg",{type:"image/jpeg"})); mediaUrls[item.thumb_path]=URL.createObjectURL(vi.thumb); } }
+        catch(_){ toast(`${f.name}: não consegui ler as dimensões do vídeo. Ele pode aparecer quadrado no canal. Prefira mandar o vídeo pelo chat do bot.`,true); }
+      }
+      const p=await putFile(f);
+      item.path=p; delete item.uploading; mediaUrls[p]=item.local;
     }catch(e){ ED.media.splice(ED.media.indexOf(item),1); toast("Falha no upload: "+e.message,true); }
     renderMedia();
   }
