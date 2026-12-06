@@ -13,6 +13,7 @@
   --red:#d64545; --red-l:#fdeaea; --amber:#b7791f; --amber-l:#fdf4e3; --radius:12px;
 }
 *{box-sizing:border-box}
+html,body{overflow-x:hidden}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -41,6 +42,7 @@ main{max-width:1180px;margin:0 auto;padding:22px 20px 80px}
 .plist{display:grid;gap:12px}
 .pitem{padding:16px 18px;display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:start}
 .pitem.off{opacity:.62}
+.pitem>*,.editor>*,.side,.sec{min-width:0}
 .pname{font-weight:700;font-size:16px;margin-bottom:4px}
 .pmeta{color:var(--muted);font-size:13.5px;line-height:1.55}
 .pmeta b{color:var(--ink);font-weight:600}
@@ -496,11 +498,35 @@ $("fFile").onchange=e=>{ upload([...e.target.files]); e.target.value=""; };
 ["dragover","dragenter"].forEach(ev=>$("drop").addEventListener(ev,e=>{e.preventDefault();$("drop").classList.add("over");}));
 ["dragleave","drop"].forEach(ev=>$("drop").addEventListener(ev,e=>{e.preventDefault();$("drop").classList.remove("over");}));
 $("drop").addEventListener("drop",e=>upload([...e.dataTransfer.files]));
+// Telegram only accepts JPG/PNG/WEBP photos up to 10 MB: convert iPhone HEIC and shrink big images
+async function toJpeg(f){
+  const url=URL.createObjectURL(f);
+  try{
+    const img=await new Promise((ok,bad)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=bad; i.src=url; });
+    const max=2560, sc=Math.min(1, max/Math.max(img.naturalWidth,img.naturalHeight));
+    const c=document.createElement("canvas"); c.width=Math.round(img.naturalWidth*sc); c.height=Math.round(img.naturalHeight*sc);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",0.9));
+    if(!blob) throw new Error("conversão falhou");
+    return new File([blob], f.name.replace(/\.[^.]+$/,"")+".jpg", {type:"image/jpeg"});
+  } finally { URL.revokeObjectURL(url); }
+}
+async function prepFile(f){
+  const t=(f.type||"").toLowerCase(), n=f.name.toLowerCase();
+  const isHeic=/heic|heif/.test(t)||/\.(heic|heif)$/.test(n);
+  const isImg=t.startsWith("image/")||isHeic;
+  if(!isImg || t==="image/gif") return {file:f, type:guessType(f)};
+  const ok=["image/jpeg","image/png","image/webp"].includes(t) && f.size<=9.5*1024*1024;
+  if(ok) return {file:f, type:"photo"};
+  try{ return {file:await toJpeg(f), type:"photo"}; }
+  catch(_){ toast(`${f.name}: não consegui converter para JPG neste aparelho. Vai como arquivo. Prefira enviar a foto pelo chat do bot.`,true); return {file:f, type:"document"}; }
+}
 async function upload(files){
-  for(const f of files){
+  for(let f of files){
+    const prep=await prepFile(f); f=prep.file;
     if(f.size>50*1024*1024){ toast(`${f.name}: maior que 50 MB`,true); continue; }
     if(ED.media.length>=10){ toast("Máximo de 10 arquivos por álbum",true); break; }
-    const item={type:guessType(f), name:f.name, path:null, uploading:true, local:URL.createObjectURL(f)};
+    const item={type:prep.type, name:f.name, path:null, uploading:true, local:URL.createObjectURL(f)};
     ED.media.push(item); renderMedia();
     try{
       const u=await call("upload_url",{name:f.name});
